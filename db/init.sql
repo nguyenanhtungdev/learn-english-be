@@ -1,1 +1,1 @@
-CREATE DATABASE learn-english-db;
+CREATE DATABASE "learn_english_db";

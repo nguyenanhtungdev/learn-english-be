@@ -14,5 +14,5 @@ public class AuthRegisterRequest {
     private String phone;
     private String address;
     private LocalDate birth;
-    private Set<String> roleCodes;
+    private String roleName;
 }
