@@ -1,6 +1,8 @@
 package org.erp.learnenglishbe.service.impl;
 
 import lombok.AllArgsConstructor;
+import org.erp.learnenglishbe.dto.request.AuthLogoutRequest;
+import org.erp.learnenglishbe.dto.request.AuthRefreshRequest;
 import org.erp.learnenglishbe.dto.response.common.ApiResponse;
 import org.erp.learnenglishbe.dto.request.AuthLoginRequest;
 import org.erp.learnenglishbe.dto.request.AuthRegisterRequest;
@@ -12,7 +14,8 @@ import org.erp.learnenglishbe.entity.User;
 import org.erp.learnenglishbe.entity.constant.Role;
 import org.erp.learnenglishbe.repository.AccountRepository;
 import org.erp.learnenglishbe.repository.UserRepository;
-import org.erp.learnenglishbe.util.JwtUtil;
+import org.erp.learnenglishbe.security.JwtService;
+import org.erp.learnenglishbe.security.RefreshTokenService;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -32,7 +35,8 @@ public class AuthServiceImpl implements org.erp.learnenglishbe.service.AuthServi
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
-    private final JwtUtil jwtUtil;
+    private final JwtService jwtUtil;
+    private final RefreshTokenService refreshTokenService;
 
     @Override
     public ApiResponse<String> register(AuthRegisterRequest req) {
@@ -45,7 +49,6 @@ public class AuthServiceImpl implements org.erp.learnenglishbe.service.AuthServi
             return new ApiResponse<>("Username already exists", "USERNAME_EXISTS");
         }
 
-        // Default role = CUSTOMER (đúng với hệ thống có 2 role)
         Role role = resolveRegisterRole(req);
 
         Account acc = new Account();
@@ -83,9 +86,10 @@ public class AuthServiceImpl implements org.erp.learnenglishbe.service.AuthServi
 
             // 1 account = 1 role
             String roleCode = "ROLE_" + acc.getRole().name();
-            String token = jwtUtil.generateToken(acc.getUsername(), List.of(roleCode));
+            String accessToken = jwtUtil.generateToken(acc.getUsername(), List.of(roleCode));
+            String refreshToken = refreshTokenService.newPlainToken();
+            refreshTokenService.saveNew(acc.getId(), refreshToken);
 
-            // DTO: nếu bạn trước đó trả roles list, giờ trả 1 role string cho gọn
             AccountDto accountDto = new AccountDto(
                     acc.getId(),
                     acc.getUsername(),
@@ -105,7 +109,7 @@ public class AuthServiceImpl implements org.erp.learnenglishbe.service.AuthServi
                     u != null ? u.getBirth() : null
             );
 
-            return new ApiResponse<>(new AuthLoginResponse(token, accountDto, userDto));
+            return new ApiResponse<>(new AuthLoginResponse(accessToken, refreshToken, accountDto, userDto));
 
         } catch (BadCredentialsException e) {
             return new ApiResponse<>("Tài khoản hoặc mật khẩu không đúng", "AUTH_INVALID");
@@ -114,13 +118,7 @@ public class AuthServiceImpl implements org.erp.learnenglishbe.service.AuthServi
         }
     }
 
-    /**
-     * Ưu tiên đăng ký mặc định CUSTOMER.
-     * Nếu request có role (hoặc roleCodes) thì chỉ chấp nhận ADMIN/CUSTOMER.
-     * Khuyến nghị: chỉ cho phép CUSTOMER ở API public, ADMIN chỉ seed trong DB.
-     */
     private Role resolveRegisterRole(AuthRegisterRequest req) {
-        // Option 1: nếu DTO có field role (String)
         try {
             var method = req.getClass().getMethod("getRole");
             Object val = method.invoke(req);
@@ -128,29 +126,14 @@ public class AuthServiceImpl implements org.erp.learnenglishbe.service.AuthServi
                 return parseRoleOrDefault(s, Role.CUSTOMER);
             }
         } catch (Exception ignored) {
-            // ignore reflection errors
+            //TODO: log
         }
-
-        // Option 2: nếu DTO có getRoleCodes(): Set<String>
-        try {
-            var method = req.getClass().getMethod("getRoleCodes");
-            Object val = method.invoke(req);
-            if (val instanceof Set<?> set && !set.isEmpty()) {
-                Object first = set.iterator().next();
-                if (first != null) {
-                    return parseRoleOrDefault(first.toString(), Role.CUSTOMER);
-                }
-            }
-        } catch (Exception ignored) {
-        }
-
         return Role.CUSTOMER;
     }
 
     private Role parseRoleOrDefault(String raw, Role defaultRole) {
         String normalized = raw.trim().toUpperCase(Locale.ROOT);
 
-        // Cho phép client gửi "admin" / "ROLE_ADMIN" / "ADMIN"
         if (normalized.startsWith("ROLE_")) {
             normalized = normalized.substring("ROLE_".length());
         }
@@ -161,4 +144,43 @@ public class AuthServiceImpl implements org.erp.learnenglishbe.service.AuthServi
             return defaultRole;
         }
     }
+
+    public ApiResponse<AuthLoginResponse> refresh(AuthRefreshRequest req) {
+        try {
+            var old = refreshTokenService.requireValid(req.getRefreshToken());
+
+            Account acc = accountRepository.findById(old.getAccountId())
+                    .orElseThrow(() -> new RuntimeException("ACCOUNT_NOT_FOUND"));
+
+            String roleCode = "ROLE_" + acc.getRole().name();
+            String newAccess = jwtUtil.generateToken(acc.getUsername(), List.of(roleCode));
+
+            // rotate refresh
+            String newRefresh = refreshTokenService.rotate(old);
+
+            // build DTO giống login (accountDto/userDto)
+            AccountDto accountDto = new AccountDto(acc.getId(), acc.getUsername(), acc.getStatus(), acc.getRole().name());
+            User u = acc.getUser();
+            UserDto userDto = new UserDto(
+                    u != null ? u.getId() : null,
+                    u != null ? u.getUsername() : acc.getUsername(),
+                    u != null ? u.getFullName() : null,
+                    u != null ? u.getGender() : null,
+                    u != null ? u.getEmail() : null,
+                    u != null ? u.getPhone() : null,
+                    u != null ? u.getAddress() : null,
+                    u != null ? u.getBirth() : null
+            );
+
+            return new ApiResponse<>(new AuthLoginResponse(newAccess, newRefresh, accountDto, userDto));
+        } catch (Exception e) {
+            return new ApiResponse<>(e.getMessage(), "REFRESH_ERROR");
+        }
+    }
+
+    public ApiResponse<String> logout(AuthLogoutRequest req) {
+        refreshTokenService.revoke(req.getRefreshToken());
+        return new ApiResponse<>("LOGOUT_SUCCESS");
+    }
+
 }

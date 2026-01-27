@@ -1,6 +1,10 @@
 server:
   port: ${server.port}
-
+app:
+  cors:
+    allowed-origins: ${app.cors.allowed-origins}
+    allowed-methods: ${app.cors.allowed-methods}
+    allow-credentials: ${app.cors.allow-credentials}
 spring:
   application:
     name: ${spring.application.name}
@@ -23,9 +27,10 @@ spring:
     baseline-on-migrate: true
 
 jwt:
-  secret: ${spring.jwt.secret}
-  expiration: ${spring.jwt.expiration}
-
+  secret: ${JWT_SECRET}
+  access-expiration: ${JWT_ACCESS_EXPIRATION}
+  refresh-expiration: ${JWT_REFRESH_EXPIRATION}
+  refresh-pepper: ${JWT_REFRESH_PEPPER}
 logging:
   level:
     org.flywaydb: DEBUG

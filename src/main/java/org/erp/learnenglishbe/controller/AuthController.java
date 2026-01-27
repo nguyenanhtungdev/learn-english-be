@@ -2,6 +2,8 @@ package org.erp.learnenglishbe.controller;
 
 import lombok.AllArgsConstructor;
 import org.erp.learnenglishbe.dto.request.AuthLoginRequest;
+import org.erp.learnenglishbe.dto.request.AuthLogoutRequest;
+import org.erp.learnenglishbe.dto.request.AuthRefreshRequest;
 import org.erp.learnenglishbe.dto.request.AuthRegisterRequest;
 import org.erp.learnenglishbe.dto.response.AuthLoginResponse;
 import org.erp.learnenglishbe.dto.response.common.ApiResponse;
@@ -22,5 +24,15 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResponse<AuthLoginResponse> login(@RequestBody AuthLoginRequest request) {
         return authService.login(request);
+    }
+
+    @PostMapping("/refresh")
+    public ApiResponse<AuthLoginResponse> refresh(@RequestBody AuthRefreshRequest req) {
+        return authService.refresh(req);
+    }
+
+    @PostMapping("/logout")
+    public ApiResponse<String> logout(@RequestBody AuthLogoutRequest req) {
+        return authService.logout(req);
     }
 }

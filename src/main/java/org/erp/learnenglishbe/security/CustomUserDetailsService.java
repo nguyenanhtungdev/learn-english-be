@@ -1,5 +1,6 @@
-package org.erp.learnenglishbe.service.impl;
+package org.erp.learnenglishbe.security;
 
+import lombok.AllArgsConstructor;
 import org.erp.learnenglishbe.entity.Account;
 import org.erp.learnenglishbe.repository.AccountRepository;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -9,15 +10,11 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 @Service
-public class CustomUserDetailsServiceImpl implements UserDetailsService, org.erp.learnenglishbe.service.CustomUserDetailsService {
+@AllArgsConstructor
+public class CustomUserDetailsService {
 
     private final AccountRepository accountRepository;
 
-    public CustomUserDetailsServiceImpl(AccountRepository accountRepository) {
-        this.accountRepository = accountRepository;
-    }
-
-    @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         Account acc = accountRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("Account not found: " + username));

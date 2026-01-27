@@ -1,4 +1,4 @@
-package org.erp.learnenglishbe.util;
+package org.erp.learnenglishbe.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -14,12 +14,12 @@ import java.util.Date;
 import java.util.List;
 
 @Component
-public class JwtUtil {
+public class JwtService {
 
     @Value("${jwt.secret}")
     private String secret;
 
-    @Value("${jwt.expiration}")
+    @Value("${jwt.access-expiration}")
     private long expirationMillis;
 
     private SecretKey getSigningKey() {
@@ -50,7 +50,7 @@ public class JwtUtil {
         try {
             parseClaims(token);
             return true;
-        } catch (JwtException e) {
+        } catch (JwtException | IllegalArgumentException e) {
             return false;
         }
     }
